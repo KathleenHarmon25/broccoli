@@ -100,6 +100,7 @@ export function AddDocumentDialog({ open, onOpenChange, employee, categories, on
     <Dialog
       open={open}
       onOpenChange={(nextOpen) => {
+        if (uploading) return;
         clear();
         onOpenChange(nextOpen);
       }}
