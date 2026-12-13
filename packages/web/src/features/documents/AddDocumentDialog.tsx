@@ -141,7 +141,7 @@ export function AddDocumentDialog({ open, onOpenChange, employee, categories, on
                 const chosen = event.dataTransfer.files[0];
                 if (chosen) choose(chosen);
               }}
-              className={`flex flex-col items-center gap-2 rounded-xl border-[1.5px] border-dashed px-6 py-8 text-center transition-colors ${dragging ? "border-brand bg-brand-soft/40" : "border-border bg-app-backdrop"}`}
+              className={`flex flex-col items-center gap-2 rounded-xl border-[1.5px] border-dashed px-6 py-8 text-center transition-colors ${dragging && !uploading ? "border-brand bg-brand-soft/40" : "border-border bg-app-backdrop"}`}
             >
               <span className="flex size-10 items-center justify-center rounded-xl bg-card shadow-[0_1px_2px_rgba(33,30,23,0.06)] ring-1 ring-border">
                 <UploadSimple size={20} aria-hidden />
