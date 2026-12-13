@@ -50,6 +50,7 @@ export function AddDocumentDialog({ open, onOpenChange, employee, categories, on
   const input = useRef<HTMLInputElement>(null);
 
   const choose = (chosen: File) => {
+    if (uploading) return;
     const refusal = documentRefusalOf(chosen);
     setFileError(refusal ? documentUploadErrorText(refusal) : undefined);
     if (refusal) {
@@ -115,6 +116,7 @@ export function AddDocumentDialog({ open, onOpenChange, employee, categories, on
             <input
               ref={input}
               id="document-file"
+              disabled={uploading}
               type="file"
               accept={ACCEPT}
               className="sr-only"
@@ -161,6 +163,7 @@ export function AddDocumentDialog({ open, onOpenChange, employee, categories, on
           <div className="flex flex-col gap-2">
             <CategorySelect
               id="document-add-category"
+              disabled={uploading}
               value={category}
               categories={categories}
               error={categoryError}
@@ -171,6 +174,7 @@ export function AddDocumentDialog({ open, onOpenChange, employee, categories, on
             <Label htmlFor="document-add-name">{t("documents.add.name")}</Label>
             <Input
               id="document-add-name"
+              disabled={uploading}
               value={name}
               maxLength={255}
               aria-invalid={Boolean(nameError)}

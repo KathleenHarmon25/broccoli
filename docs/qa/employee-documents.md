@@ -81,7 +81,6 @@ printf 'PK\003\004' > notes.docx
 - [ ] DevTools Network: the PDF response has `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox; frame-ancestors 'self'`, `Content-Disposition: inline; …`.
 - [ ] Add `large.pdf`: a field error "This file is larger than 10 MB." under File, before upload; nothing listed.
 - [ ] Add `tool.exe`: "Add a PDF, PNG, JPEG, HEIC, DOCX, XLSX or TXT file." under File.
-- [ ] With an upload response delayed, Escape and clicking outside keep Add document open, just as Cancel stays disabled. Once the upload succeeds it closes and lists the file once; after a failed upload the form keeps its inputs and permits retry or Cancel. Repeat on the Company tab.
 - [ ] Add `scan.pdf`: the server's "The file content does not match its type." under File.
 - [ ] Add `diagram.png` to Other; it shows inline in the preview.
 - [ ] Add `notes.docx`; the preview shows "This type cannot be shown here. Download it to open it." and a Download button that saves `notes.docx`.
@@ -226,3 +225,10 @@ Boundary checks over GraphQL:
 - [ ] With Chris's cookie, `mutation { documents { deleteCategory(input: { key: "contract" }) { error { __typename } } } }` answers ConflictError, and Contract stays.
 - [ ] With Chris's cookie, `reorderCategories` sending every employee category key but `other`, in the order the page shows, answers ConflictError, and reloading the page shows the same order.
 - [ ] With Chris's cookie, `renameCategory` with a name of 101 characters answers InvalidInputError on `name` with `too_long`.
+
+## Interrupted uploads
+
+After the other checks, as Priya, repeat these on Ana's panel and the Company tab. Delete the extra documents afterward.
+
+- [ ] In DevTools Network, use custom throttling with 1 kbit/s upload and 3 seconds latency. Add a valid PDF. While it is pending, Escape and clicking outside keep Add document open; File, Category, Name, Cancel and Add are disabled, and dropping another file does not replace the first. Restore No throttling. Success closes the dialog and lists the submitted document once.
+- [ ] Block `*/api/documents?*` in DevTools Network request blocking, then add a valid PDF. The failure keeps the file, category and name and enables the controls. Remove the block and retry: success lists the document once. Repeat the failure, then Cancel and reopen: the form is empty. Remove the block before continuing.
