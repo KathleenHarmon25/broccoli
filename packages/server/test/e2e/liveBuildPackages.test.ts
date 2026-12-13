@@ -38,9 +38,6 @@ test(
           web?.digest,
         ]),
       ).toEqual([[selected.entry.moduleId, selected.entry.version, selected.entry.digest]]);
-      // Ordinary live still accepts edits to built-in migration history.
-      await orm.execute(sql`update drizzle.__drizzle_migrations set hash = repeat('0',64)
-      where id = (select min(id) from drizzle.__drizzle_migrations)`);
       const boot = () => startTestBroccoliServer(databaseUrl, { modules: loaded.modules });
       const running = await boot();
       try {
@@ -61,6 +58,18 @@ test(
     }
   },
 );
+
+test("refuses an edited applied core migration", async ({ orm, databaseUrl }) => {
+  await orm.execute(sql`update drizzle.__drizzle_migrations set hash = repeat('0',64)
+  where id = (select min(id) from drizzle.__drizzle_migrations)`);
+
+  await expect(
+    startTestBroccoliServer(databaseUrl).then((server) => server.stop()),
+  ).rejects.toMatchObject({
+    reason: "APPLIED_MIGRATION_DIFFERS",
+    journal: "__drizzle_migrations",
+  });
+});
 
 test.for([
   { outcome: "applies an appended migration", editAppliedMigration: false },
