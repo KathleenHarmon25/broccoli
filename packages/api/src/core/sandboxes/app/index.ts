@@ -20,17 +20,12 @@ export type { ClaimedRun, RunHosts, SlotControlService } from "./slotControlServ
 export { createBuildApprovals, type BuildApprovals } from "./buildApprovals";
 export type { ReleaseRevertPreview } from "./buildRevert";
 export type { ReleaseCapability } from "./buildReleasePreflight";
-export {
-  retainInstallationBackups,
-  retainReleaseBackups,
-  retainUpdateBackups,
-} from "./retainReleaseBackups";
+export { retainInstallationBackups, retainReleaseBackups } from "./retainReleaseBackups";
 export { prepareSupervisedBuild } from "./prepareSupervisedBuild";
 export {
   backupBeforeUpdate,
   markUpdateServed,
   rollbackPendingUpdate,
-  UpdateRecoveryRefused,
   type UpdateRollbackReconciliation,
 } from "./updateBackups";
 export type {

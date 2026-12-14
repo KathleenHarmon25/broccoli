@@ -17,6 +17,7 @@ import {
 import { connectDatabase, createBeforeCommitBus, migrateBeforeServing, transactor } from "./db";
 import type { Env } from "./env";
 import { createEventBus } from "./events";
+import { finishStart } from "./finishStart";
 import { healthRouter, refuseUntilStarted } from "./health";
 import { actingAsPlugin, refuseBearerAuth, selfHostedServer } from "./instance";
 import {
@@ -38,7 +39,6 @@ import {
 import { createSecretBox, ensureSecret } from "./secrets";
 import {
   closeServerResources,
-  finishStart,
   jobHandlersOf,
   listen,
   listenOwnedSlots,

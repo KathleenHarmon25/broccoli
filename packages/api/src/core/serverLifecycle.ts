@@ -1,5 +1,4 @@
 import type { Server } from "node:http";
-import { setTimeout as delay } from "node:timers/promises";
 import type { Logger } from "@getbroccoli/sdk";
 import type { Orm } from "@getbroccoli/sdk/db";
 import type { EventHandlers } from "@getbroccoli/sdk/events";
@@ -7,7 +6,6 @@ import type { JobHandlers } from "@getbroccoli/sdk/jobs";
 import type { ModuleDependencies } from "@getbroccoli/sdk/module";
 import type { Router } from "express";
 
-import { CustomFieldDefinitionsRefused } from "./customFields";
 import { type Database, transactor } from "./db";
 import type { Deployment } from "./env";
 import type { GraphqlApi } from "./graphql";
@@ -202,8 +200,6 @@ export function stopOnWriterLoss(
   );
 }
 
-const RETRY_MS = 1_000;
-
 type ServerJobs = { stop(): Promise<void>; drain?(): Promise<void> };
 
 /** Stops what startup opened, even when Apollo fails to stop. */
@@ -245,42 +241,6 @@ export async function stopStartupResources(
       // A checked-out transaction can outlive an HTTP connection that started it.
       await owner?.close();
     }
-  }
-}
-
-/**
- * Loads custom fields and starts the jobs, which need the migrated database, retrying until they
- * succeed; ready after both. Custom fields that would lose data stop the start for good: retrying cannot help.
- */
-export async function finishStart(
-  readiness: Readiness,
-  logger: Logger,
-  stopped: AbortSignal,
-  steps: () => Promise<void>,
-  onStarted?: () => Promise<void>,
-): Promise<void> {
-  while (!stopped.aborted) {
-    try {
-      await steps();
-      stopped.throwIfAborted();
-      await onStarted?.();
-      stopped.throwIfAborted();
-      readiness.markStarted();
-      return;
-    } catch (error) {
-      if (stopped.aborted) return;
-      readiness.markFailed();
-      if (error instanceof CustomFieldDefinitionsRefused) {
-        const { moduleId, fieldId } = error;
-        logger.error(
-          { err: error, moduleId, fieldId },
-          "Custom fields refused; not ready, not retrying",
-        );
-        return;
-      }
-      logger.error({ err: error }, "Start failed; not ready, retrying");
-    }
-    await delay(RETRY_MS, undefined, { signal: stopped }).catch(() => {});
   }
 }
 

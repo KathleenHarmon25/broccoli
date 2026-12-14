@@ -1,4 +1,4 @@
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { ormOf, type Orm, type Tx } from "@getbroccoli/sdk/db";
 
 import type { UpdateBackupIdentity, UpdateBackupRow } from "../domain";
@@ -63,7 +63,7 @@ export function broccoliUpdatesRepository(db: Orm | Tx): BroccoliUpdatesReposito
       const [row] = await orm()
         .update(broccoliUpdates)
         .set({ status: "UPDATE_SERVED", servedAt })
-        .where(sql`${broccoliUpdates.id} = ${id} and ${broccoliUpdates.status} = 'UPDATE_STARTED'`)
+        .where(and(eq(broccoliUpdates.id, id), eq(broccoliUpdates.status, "UPDATE_STARTED")))
         .returning();
       return row ?? null;
     },

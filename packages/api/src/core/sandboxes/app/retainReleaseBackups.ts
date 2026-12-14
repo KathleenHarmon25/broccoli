@@ -102,7 +102,7 @@ export async function retainReleaseBackups({
 }
 
 /** Prunes update backups beyond the last three attempts, after confirming the kept ones exist. */
-export async function retainUpdateBackups({
+async function retainUpdateBackups({
   rows,
   backup,
   signal,

@@ -126,6 +126,7 @@ export async function markUpdateServed({
     const updates = broccoliUpdatesRepository(tx);
     if (!(await updates.installed())) return null;
     const started = await updates.started();
+    if (started && started.toRelease !== release) return null;
     const marked =
       started?.toRelease === release ? await updates.markServed(started.id, clock()) : null;
     await updates.saveLastServedRelease(release);
