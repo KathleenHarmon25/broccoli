@@ -81,11 +81,14 @@ export async function markRecordsStale(
       }
     },
     // Active queries whose fields an earlier failed read already evicted no longer change in the
-    // cache, so include them and refresh only those whose cached answer is incomplete.
+    // cache, so include them to retry only those still holding a complete answer on screen.
     include: "active",
-    onQueryUpdated: (query, diff) => {
+    onQueryUpdated: (query, diff, lastDiff) => {
+      // A watcher hit by this cache update has no lastDiff; an included query carries its current
+      // result, so a complete diff or a first load still in flight is left alone.
+      const retryingEvictedFields = !diff.complete && (lastDiff === undefined || lastDiff.complete);
+      if (!refreshEveryOpenQuery && !retryingEvictedFields) return false;
       if (readElsewhere(query.queryName ?? "")) return false;
-      if (!refreshEveryOpenQuery && diff.complete) return false;
       freshReads.add(freshRead(query.query, query.variables));
       // Keeps the stale update from reaching the watcher, which would otherwise start a second
       // request while the fresh read runs; the fresh answer's cache write updates it instead.

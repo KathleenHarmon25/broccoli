@@ -217,6 +217,29 @@ it("reads only what shows an agent's own rows when its call arrives", async () =
   locations.unsubscribe();
 });
 
+it("asks a caller to read a query elsewhere only when the change refreshes it", async () => {
+  const { api, client } = clientAnswering();
+  const activity = client.watchQuery({ query: AGENT_ACTIVITY }).subscribe(() => undefined);
+  const locations = client.watchQuery({ query: LOCATIONS }).subscribe(() => undefined);
+  await vi.waitFor(() => expect(client.readQuery({ query: LOCATIONS })).not.toBeNull());
+  await vi.waitFor(() => expect(client.readQuery({ query: AGENT_ACTIVITY })).not.toBeNull());
+  api.sent.length = 0;
+  const asked: string[] = [];
+
+  await markRecordsStale(client, [{ type: "agent_activity", operation: "CREATED" }], {
+    everyOpenQuery: false,
+    readElsewhere: (queryName) => {
+      asked.push(queryName);
+      return false;
+    },
+  });
+
+  expect(api.sent).toEqual(["YourAgentActivity"]);
+  expect(asked).toEqual(["YourAgentActivity"]);
+  activity.unsubscribe();
+  locations.unsubscribe();
+});
+
 it("reads a hidden record's history again when the record changes", async () => {
   const { client } = clientAnswering();
   await client.query({ query: HISTORY });

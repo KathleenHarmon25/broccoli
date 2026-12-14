@@ -143,6 +143,29 @@ it("reads an agent's activity once when one observer sees its call", async () =>
   }
 });
 
+it("leaves an unrelated query whose first read is in flight alone when an agent's call arrives", async () => {
+  const { api, client } = clientAnsweringWhenAsked();
+  const activity = client.watchQuery({ query: AGENT_ACTIVITY }).subscribe(() => undefined);
+  answerPending(api);
+  await vi.waitFor(() => expect(api.sent).toEqual(["YourAgentActivity"]));
+  const employees = client
+    .watchQuery({ query: EMPLOYEES_BY, variables: { filter: { teams: ["eng"] } } })
+    .subscribe(() => undefined);
+  await vi.waitFor(() => expect(api.sent).toEqual(["YourAgentActivity", "EmployeesBy"]));
+  api.sent.length = 0;
+
+  const marking = markRecordsStale(client, [{ type: "agent_activity", operation: "CREATED" }], {
+    everyOpenQuery: false,
+  });
+
+  expect(api.sent).toEqual(["YourAgentActivity"]);
+  answerPending(api);
+  answerPending(api);
+  await marking;
+  activity.unsubscribe();
+  employees.unsubscribe();
+});
+
 it("starts a fresh read for a later nudge while an earlier refresh is waiting", async () => {
   const { api, client } = clientAnsweringWhenAsked();
   const shown: (string | undefined)[] = [];
