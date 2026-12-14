@@ -140,7 +140,7 @@ function reconciliationOf(
 }
 
 /** A large database takes long to restore; the operator sees it is still working. */
-function whileLogging<T>(work: Promise<T>, log: () => void): Promise<T> {
+export function whileLogging<T>(work: Promise<T>, log: () => void): Promise<T> {
   const progress = setInterval(log, RECOVERY_PROGRESS_MS);
   return work.finally(() => clearInterval(progress));
 }

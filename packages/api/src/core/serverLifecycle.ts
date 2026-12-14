@@ -15,16 +15,17 @@ import { type JobOwner, type ModuleJobs } from "./jobs";
 import type { Readiness } from "./readiness";
 import {
   activateRequestedRelease,
+  backupBeforeUpdate,
   type BackupIdentity,
   buildManifestInstalled,
   type JobAdmissionRelease,
   type LiveSandboxReviewContext,
   prepareSupervisedBuild,
-  readReleaseBackupRows,
   recordReleaseFailure,
   type ReleaseCapability,
   releaseFailureOf,
-  retainReleaseBackups,
+  retainInstallationBackups,
+  rollbackPendingUpdate,
   type SandboxBuild,
   managedRemoteBackups,
   stockReleaseBackup,
@@ -38,6 +39,8 @@ type SupervisedLiveRelease = {
 /** What a composition adds beside the modules; tests and live's slots use it. */
 export interface StartOptions {
   clock?: () => Date;
+  /** This image's Broccoli release, such as `0.1.42+abc1234`. */
+  release?: string;
   slots?: (dependencies: ModuleDependencies) => SlotServers;
   afterStop?: () => Promise<void>;
   /** Called when the start fails, before its database connection closes. */
@@ -90,6 +93,12 @@ export async function prepareSupervisedRelease(
     transact,
   };
   if (!(await buildManifestInstalled(database))) return { capability };
+  await rollbackPendingUpdate({
+    transact,
+    restore: (attempt, reconciliation) => backup.restore(attempt, reconciliation),
+    release: image.release,
+    logger,
+  });
   const startup = await prepareSupervisedBuild({
     transact,
     backup,
@@ -98,35 +107,22 @@ export async function prepareSupervisedRelease(
     lost: owner.lost,
     activate: (selection, completed) => activateRequestedRelease(owner, selection, completed),
   });
+  await backupBeforeUpdate({ transact, backup, release: image.release, logger });
   return {
     capability,
     ...startup,
     recordFailure: (error) => recordFailedStart(owner, startup.release, error, options.logger),
     async retainBackups(stopped) {
-      const signal = AbortSignal.any([owner.lost, stopped]);
-      const { logger } = options;
-      try {
-        signal.throwIfAborted();
-        const files = await backup.backupsForRetention();
-        if (!files) return;
-        const rows = await transact(readReleaseBackupRows);
-        await retainReleaseBackups({
-          rows,
-          backup: files,
-          signal,
-          requireWriter: async () => {
-            await owner.db.executeSql("select 1");
-          },
-          logger,
-        });
-      } catch {
-        if (!signal.aborted) {
-          logger.warn(
-            { releaseId: startup.release?.releaseId },
-            "Release backup retention could not finish",
-          );
-        }
-      }
+      await retainInstallationBackups({
+        transact,
+        backup: () => backup.backupsForRetention(),
+        signal: AbortSignal.any([owner.lost, stopped]),
+        requireWriter: async () => {
+          await owner.db.executeSql("select 1");
+        },
+        logger,
+        releaseId: startup.release?.releaseId,
+      });
     },
   };
 }
@@ -261,10 +257,13 @@ export async function finishStart(
   logger: Logger,
   stopped: AbortSignal,
   steps: () => Promise<void>,
+  onStarted?: () => Promise<void>,
 ): Promise<void> {
   while (!stopped.aborted) {
     try {
       await steps();
+      stopped.throwIfAborted();
+      await onStarted?.();
       stopped.throwIfAborted();
       readiness.markStarted();
       return;

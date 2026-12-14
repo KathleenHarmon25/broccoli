@@ -14,8 +14,14 @@ export {
   createSandboxReadoutService,
   createBuildApprovals,
   type BuildApprovals,
+  backupBeforeUpdate,
+  markUpdateServed,
   prepareSupervisedBuild,
+  retainInstallationBackups,
   retainReleaseBackups,
+  retainUpdateBackups,
+  rollbackPendingUpdate,
+  UpdateRecoveryRefused,
   createSandboxService,
   createSlotControlService,
   LiveBuildStartupError,
@@ -31,7 +37,13 @@ export {
   sandboxRuns,
   sandboxes,
 } from "./db";
-export { buildManifestInstalled, readReleaseBackupRows, recordReleaseFailure } from "./db";
+export {
+  broccoliUpdatesRepository,
+  buildManifestInstalled,
+  readReleaseBackupRows,
+  readUpdateBackupRows,
+  recordReleaseFailure,
+} from "./db";
 export {
   startSlotControl,
   startSlotIngress,
@@ -104,6 +116,7 @@ export type {
   ClaimedRun,
   ReleaseCapability,
   ReleaseRevertPreview,
+  UpdateRollbackReconciliation,
   RunHosts,
   SandboxPackage,
   SandboxReadoutRefusal,
