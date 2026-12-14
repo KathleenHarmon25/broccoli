@@ -13,16 +13,14 @@ type Parts = Pick<
 /** What time off adds to finishing setup, the demo company and a workspace reset. */
 export function timeOffAppParts(timeOff: Parts) {
   return {
-    /** Applies the owner's Company defaults when the workspace has no time off policies yet. */
+    /** Applies Company defaults only when no terms already have a time off policy. */
     setup: {
       key: "timeOff",
       prepare(choice: unknown) {
         const parsed = CHOICE.safeParse(choice);
         if (!parsed.success) throw invalidInput([{ field: "timeOff", code: "invalid" }]);
         const input = lowerCased(parsed.data);
-        return async (ctx: SecurityContext, tx: Tx) => {
-          await timeOff.applyTimeOffSetup(ctx, tx, input);
-        };
+        return (ctx: SecurityContext, tx: Tx) => timeOff.applyTimeOffSetup(ctx, tx, input);
       },
     },
     /** Turns time off on for the demo company as an owner would: everyone on England and Wales terms. */

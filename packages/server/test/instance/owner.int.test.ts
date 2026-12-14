@@ -13,6 +13,7 @@ import {
   NO_SETUP_INVITES,
   owners,
   readTermsPolicies,
+  readTimeOffTerms,
   recordHistory,
   scotlandTimeOffSetup,
   SETUP_HOLDER,
@@ -95,13 +96,14 @@ test("creates the owner for the holder, completes setup and ends the session", a
   expect(claimed).toEqual([{ userId: owner.user.id, email: owner.user.email }]);
 });
 
-test("creating the demo owner keeps existing policies when setup sends a time off choice", async ({
+test("finishing setup after demo fill keeps the existing time off terms and policies", async ({
   orm,
   seed,
 }) => {
   await seed.setupStep("import");
   await importServices(orm).startDemo(SETUP_HOLDER);
   const termsId = await seed.defaultTermsId();
+  const terms = await readTimeOffTerms(orm);
   const policies = await readTermsPolicies(orm, termsId);
   expect(policies).toContainEqual(expect.objectContaining({ typeKey: "annual_leave" }));
 
@@ -109,10 +111,11 @@ test("creating the demo owner keeps existing policies when setup sends a time of
 
   expect((await instances.readInstance(orm)).step).toBe("done");
   expect(await employeeDirectory(orm).ownersEmployeeId()).toEqual(expect.any(String));
+  expect(await readTimeOffTerms(orm)).toEqual(terms);
   expect(new Set(await readTermsPolicies(orm, termsId))).toEqual(new Set(policies));
 });
 
-test("creating the demo owner turns on time off when it was disabled during demo fill", async ({
+test("finishing setup turns on time off when the demo fill installed no policies", async ({
   orm,
   seed,
 }) => {
@@ -133,8 +136,8 @@ test("refuses a demo employee's email and lets the setup holder retry with their
   seed,
   transact,
 }) => {
-  await seed.setupStep("import");
-  await importServices(orm).startDemo(SETUP_HOLDER);
+  await seed.setupStep("owner");
+  await seed.employee({ email: "oliver.bennett@example.com", isDemo: true });
   await seed.setupSession({ expiresAt: new Date("2026-01-04T12:00:00Z") });
   const createOwner = (id: string) =>
     transact((tx) =>

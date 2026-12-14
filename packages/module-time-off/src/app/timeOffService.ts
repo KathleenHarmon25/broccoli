@@ -67,12 +67,8 @@ export interface TimeOffService {
     tx: Tx,
     input: TurnOnTimeOffInput,
   ) => Promise<TurnedOnTimeOff>;
-  /** Applies a setup choice when no terms have policies yet. Keeps existing policies and returns null otherwise. */
-  applyTimeOffSetup: (
-    ctx: SecurityContext,
-    tx: Tx,
-    input: TurnOnTimeOffInput,
-  ) => Promise<TurnedOnTimeOff | null>;
+  /** Applies the setup choice only when no terms already have a time off policy. */
+  applyTimeOffSetup: (ctx: SecurityContext, tx: Tx, input: TurnOnTimeOffInput) => Promise<void>;
   /**
    * Each employee's time off types for the leave year containing today, or their start when it
    * is later, by id, with their figures; ids outside the caller's time off scope are left out.
@@ -158,9 +154,11 @@ export function createTimeOffService({
   };
   return {
     ensureAllowances,
-    applyTimeOffSetup: (ctx, tx, input) => applyTimeOffSetup(engine, ctx, tx, input),
+    async applyTimeOffSetup(ctx, tx, input) {
+      await setUpTimeOffPolicies(engine, ctx, tx, input);
+    },
     async turnOnTimeOff(ctx, tx, input) {
-      const result = await applyTimeOffSetup(engine, ctx, tx, input);
+      const result = await setUpTimeOffPolicies(engine, ctx, tx, input);
       if (!result) throw new ApplicationError("CONFLICT", "Time off is already on.");
       return result;
     },
@@ -183,7 +181,7 @@ export function createTimeOffService({
 }
 
 /** Holds the policy lock across checking for existing policies and installing the first ones. */
-async function applyTimeOffSetup(
+async function setUpTimeOffPolicies(
   engine: AllowanceEngineDependencies,
   ctx: SecurityContext,
   tx: Tx,

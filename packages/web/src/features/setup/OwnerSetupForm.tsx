@@ -92,9 +92,11 @@ export function OwnerSetupForm({
     onEmailEntered(email);
   };
   const passwordInput = useRef<HTMLInputElement>(null);
+  const [takenEmail, setTakenEmail] = useState<string | null>(null);
   const [failure, setFailure] = useState<MessageKey | null>(null);
   const [createAndReload, creating] = useSessionChange(async (email: string, password: string) => {
     setFailure(null);
+    setTakenEmail(null);
     const { result, invites, fieldErrors } = await setUpOwner(email, password, {
       ...choices,
       ...(ownerName && ownerNameGiven(ownerName) ? { ownerName } : {}),
@@ -113,7 +115,7 @@ export function OwnerSetupForm({
       return false;
     }
     if (fieldErrors.some(({ field, code }) => field === "email" && code === "taken")) {
-      setFailure("setup.review.error.taken");
+      setTakenEmail(email.toLowerCase());
       emailInput.current?.focus();
       return false;
     }
@@ -174,7 +176,11 @@ export function OwnerSetupForm({
       )}
       <form.Field name="email">
         {(field) => {
-          const error = field.state.meta.errors[0]?.message;
+          const error =
+            field.state.meta.errors[0]?.message ??
+            (field.state.value.toLowerCase() === takenEmail
+              ? t("setup.review.error.taken")
+              : undefined);
           return (
             <div className="flex flex-col gap-2">
               <Label htmlFor="owner-email">
