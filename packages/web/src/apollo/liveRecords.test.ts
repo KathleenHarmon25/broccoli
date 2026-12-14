@@ -48,6 +48,14 @@ const TASK_PAGE = gql`
     }
   }
 `;
+const TASK_PANEL = gql`
+  query TaskPanel {
+    task(id: "task-1") {
+      id
+      status
+    }
+  }
+`;
 const PAGE_RECORD = gql`
   query PageRecord {
     recordsByIds(recordType: "employee", ids: ["amira"]) {
@@ -220,8 +228,8 @@ it("reads only what shows an agent's own rows when its call arrives", async () =
 it("asks a caller to read a query elsewhere only when the change refreshes it", async () => {
   const { api, client } = clientAnswering();
   const activity = client.watchQuery({ query: AGENT_ACTIVITY }).subscribe(() => undefined);
-  const locations = client.watchQuery({ query: LOCATIONS }).subscribe(() => undefined);
-  await vi.waitFor(() => expect(client.readQuery({ query: LOCATIONS })).not.toBeNull());
+  const taskPanel = client.watchQuery({ query: TASK_PANEL }).subscribe(() => undefined);
+  await vi.waitFor(() => expect(client.readQuery({ query: TASK_PANEL })).not.toBeNull());
   await vi.waitFor(() => expect(client.readQuery({ query: AGENT_ACTIVITY })).not.toBeNull());
   api.sent.length = 0;
   const asked: string[] = [];
@@ -237,7 +245,7 @@ it("asks a caller to read a query elsewhere only when the change refreshes it", 
   expect(api.sent).toEqual(["YourAgentActivity"]);
   expect(asked).toEqual(["YourAgentActivity"]);
   activity.unsubscribe();
-  locations.unsubscribe();
+  taskPanel.unsubscribe();
 });
 
 it("reads a hidden record's history again when the record changes", async () => {
@@ -321,6 +329,7 @@ function clientAnswering() {
     return of({
       data: {
         employee: amira,
+        task,
         employees: [amira],
         locations,
         recordsByIds,

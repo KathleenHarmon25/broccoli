@@ -107,40 +107,32 @@ it("reads distinct filters and selections again when a record changes", async ()
   watchers.forEach((watcher) => watcher.unsubscribe());
 });
 
-it("reads an agent's activity once when one observer sees its call", async () => {
-  vi.useFakeTimers();
+it("reads an agent's activity fresh for each call while an earlier read is waiting", async () => {
   const { api, client } = clientAnsweringWhenAsked();
-  try {
-    const seen: string[][] = [];
-    const activity = client.watchQuery({ query: AGENT_ACTIVITY }).subscribe(({ data }) => {
-      const edges = (
-        data as { myAgentActivity?: { edges: { node: { id: string } }[] } } | undefined
-      )?.myAgentActivity?.edges;
-      if (edges) seen.push(edges.map(({ node }) => node.id));
-    });
-    answerPending(api);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(seen).toContainEqual(["1"]);
-    api.sent.length = 0;
-    api.activities = [
-      { id: "2", tool: "list_people" },
-      { id: "1", tool: "who_am_i" },
-    ];
-
-    const marking = markRecordsStale(client, [{ type: "agent_activity", operation: "CREATED" }], {
-      everyOpenQuery: false,
-    });
-    await vi.advanceTimersByTimeAsync(0);
-    expect(api.sent).toEqual(["YourAgentActivity"]);
-
-    answerPending(api);
-    await vi.advanceTimersByTimeAsync(0);
-    await marking;
-    expect(seen.at(-1)).toEqual(["2", "1"]);
-    activity.unsubscribe();
-  } finally {
-    vi.useRealTimers();
-  }
+  const seen: string[][] = [];
+  const activity = client.watchQuery({ query: AGENT_ACTIVITY }).subscribe(({ data }) => {
+    const edges = (data as { myAgentActivity?: { edges: { node: { id: string } }[] } } | undefined)
+      ?.myAgentActivity?.edges;
+    if (edges) seen.push(edges.map(({ node }) => node.id));
+  });
+  answerPending(api);
+  await vi.waitFor(() => expect(seen).toContainEqual(["1"]));
+  api.sent.length = 0;
+  api.activities = [{ id: "2", tool: "list_people" }, ...api.activities];
+  const first = markRecordsStale(client, [{ type: "agent_activity", operation: "CREATED" }], {
+    everyOpenQuery: false,
+  });
+  await vi.waitFor(() => expect(api.sent).toEqual(["YourAgentActivity"]));
+  api.activities = [{ id: "3", tool: "list_people" }, ...api.activities];
+  const second = markRecordsStale(client, [{ type: "agent_activity", operation: "CREATED" }], {
+    everyOpenQuery: false,
+  });
+  await vi.waitFor(() => expect(api.sent).toEqual(["YourAgentActivity", "YourAgentActivity"]));
+  answerPending(api);
+  answerPending(api);
+  await Promise.all([first, second]);
+  await vi.waitFor(() => expect(seen.at(-1)).toEqual(["3", "2", "1"]));
+  activity.unsubscribe();
 });
 
 it("leaves an unrelated query whose first read is in flight alone when an agent's call arrives", async () => {
@@ -166,26 +158,35 @@ it("leaves an unrelated query whose first read is in flight alone when an agent'
   employees.unsubscribe();
 });
 
-it("starts a fresh read for a later nudge while an earlier refresh is waiting", async () => {
+it("starts a fresh read for each change of a record while an earlier refresh is waiting", async () => {
   const { api, client } = clientAnsweringWhenAsked();
-  const shown: (string | undefined)[] = [];
-  const panel = client.watchQuery({ query: PANEL }).subscribe(({ data }) => {
-    shown.push((data as { employee?: { jobTitle: string } } | undefined)?.employee?.jobTitle);
-  });
+  const shown: (string | undefined)[][] = [[], []];
+  const watchers = shown.map((values) =>
+    client.watchQuery({ query: PANEL }).subscribe(({ data }) => {
+      values.push((data as { employee?: { jobTitle: string } } | undefined)?.employee?.jobTitle);
+    }),
+  );
+  const latest = () => shown.map((values) => values.at(-1));
   answerPending(api);
-  await vi.waitFor(() => expect(shown).toContain("Engineer"));
+  await vi.waitFor(() => expect(latest()).toEqual(["Engineer", "Engineer"]));
   api.sent.length = 0;
   api.jobTitle = "First";
-  const first = markRecordsStale(client, [{ type: "working_pattern" }]);
+  const first = markRecordsStale(client, [{ type: "employee", id: "amira", operation: "UPDATED" }]);
+  await vi.waitFor(() => expect(api.sent).toEqual(["Panel"]));
+  await markRecordsStale(client, [{ type: "agent_activity", operation: "CREATED" }], {
+    everyOpenQuery: false,
+  });
+  expect(api.sent).toEqual(["Panel"]);
   api.jobTitle = "Second";
-  const second = markRecordsStale(client, [{ type: "working_pattern" }]);
-
-  expect(api.sent).toEqual(["Panel", "Panel"]);
+  const second = markRecordsStale(client, [
+    { type: "employee", id: "amira", operation: "UPDATED" },
+  ]);
+  await vi.waitFor(() => expect(api.sent).toEqual(["Panel", "Panel"]));
   answerPending(api);
   answerPending(api);
   await Promise.all([first, second]);
-  await vi.waitFor(() => expect(shown.at(-1)).toBe("Second"));
-  panel.unsubscribe();
+  await vi.waitFor(() => expect(latest()).toEqual(["Second", "Second"]));
+  watchers.forEach((watcher) => watcher.unsubscribe());
 });
 
 it("shares one failed refresh and reads fresh when the same record type changes again", async () => {

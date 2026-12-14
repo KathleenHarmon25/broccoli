@@ -33,11 +33,8 @@ const ANY_RECORD = gql`
 /** Fields that name a cached object rather than tell about it. */
 const KEY_FIELDS = new Set(["__typename", "id", "recordType"]);
 
-/** Open queries whose last fresh read failed, and the changes it failed to read. */
-const failedReads = new WeakMap<ObservableQuery, readonly ChangedRecord[]>();
-
-/** The latest fresh read of each open query, so only its outcome records failure. */
-const latestReads = new WeakMap<ObservableQuery, Promise<unknown>>();
+/** The changes the latest fresh read of an open query is reading, kept until that read succeeds. */
+const pendingReads = new WeakMap<ObservableQuery, { changes: readonly ChangedRecord[] }>();
 
 const changedRecordHandlers: ChangedRecordHandler[] = [];
 
@@ -80,19 +77,15 @@ export async function markRecordsStale(
   const requestRead = (query: ObservableQuery) => {
     if (requestedQueries.has(query)) return;
     requestedQueries.add(query);
+    const state = { changes: records };
+    pendingReads.set(query, state);
     const read = freshRead(query.query, query.variables);
     freshReads.add(read);
-    latestReads.set(query, read);
     read.then(
       () => {
-        if (latestReads.get(query) === read) {
-          failedReads.delete(query);
-          latestReads.delete(query);
-        }
+        if (pendingReads.get(query) === state) pendingReads.delete(query);
       },
-      () => {
-        if (latestReads.get(query) === read) failedReads.set(query, records);
-      },
+      () => undefined,
     );
   };
   const refetching = client.refetchQueries({
@@ -109,7 +102,7 @@ export async function markRecordsStale(
     ...(refreshEveryOpenQuery ? { include: "active" } : {}),
     onQueryUpdated: (query) => {
       if (readElsewhere(query.queryName ?? "")) {
-        failedReads.delete(query);
+        pendingReads.delete(query);
         return false;
       }
       requestRead(query);
@@ -118,13 +111,14 @@ export async function markRecordsStale(
       return false;
     },
   });
-  // Fields an earlier failed read evicted no longer change in the cache, so retry those queries
-  // here when this change touches what they failed to read.
+  // Fields an earlier read failed to refresh or is still refreshing no longer change in the cache,
+  // so read those queries again here when this change touches what they are reading.
   for (const query of client.getObservableQueries("active")) {
-    const failed = failedReads.get(query);
-    if (!failed || !recordsOverlap(failed, records)) continue;
+    const pending = pendingReads.get(query);
+    if (!pending || !recordsOverlap(pending.changes, records)) continue;
+    if (requestedQueries.has(query)) continue;
     if (readElsewhere(query.queryName ?? "")) {
-      failedReads.delete(query);
+      pendingReads.delete(query);
       continue;
     }
     requestRead(query);
