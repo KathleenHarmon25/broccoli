@@ -5,12 +5,15 @@ import type { SecurityContext } from "@getbroccoli/sdk/security";
 
 import type { TimeOffService } from "./timeOffService";
 
-type Parts = Pick<TimeOffService, "turnOnTimeOff" | "lockPolicies" | "resetTimeOff">;
+type Parts = Pick<
+  TimeOffService,
+  "turnOnTimeOff" | "applyTimeOffSetup" | "lockPolicies" | "resetTimeOff"
+>;
 
 /** What time off adds to finishing setup, the demo company and a workspace reset. */
 export function timeOffAppParts(timeOff: Parts) {
   return {
-    /** Turns time off on as setup finishes, with the owner's choice on Company defaults. */
+    /** Applies the owner's Company defaults when the workspace has no time off policies yet. */
     setup: {
       key: "timeOff",
       prepare(choice: unknown) {
@@ -18,7 +21,7 @@ export function timeOffAppParts(timeOff: Parts) {
         if (!parsed.success) throw invalidInput([{ field: "timeOff", code: "invalid" }]);
         const input = lowerCased(parsed.data);
         return async (ctx: SecurityContext, tx: Tx) => {
-          await timeOff.turnOnTimeOff(ctx, tx, input);
+          await timeOff.applyTimeOffSetup(ctx, tx, input);
         };
       },
     },

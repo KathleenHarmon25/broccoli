@@ -112,6 +112,11 @@ export function OwnerSetupForm({
       onNoteRefused(noteCodes);
       return false;
     }
+    if (fieldErrors.some(({ field, code }) => field === "email" && code === "taken")) {
+      setFailure("setup.review.error.taken");
+      emailInput.current?.focus();
+      return false;
+    }
     setFailure(FAILURE_MESSAGES[result]);
     passwordInput.current?.focus();
     return false;

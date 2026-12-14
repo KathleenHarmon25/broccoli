@@ -63,6 +63,12 @@ export interface TimeOffService {
     tx: Tx,
     input: TurnOnTimeOffInput,
   ) => Promise<TurnedOnTimeOff>;
+  /** Applies a setup choice when no terms have policies yet. Keeps existing policies and returns null otherwise. */
+  applyTimeOffSetup: (
+    ctx: SecurityContext,
+    tx: Tx,
+    input: TurnOnTimeOffInput,
+  ) => Promise<TurnedOnTimeOff | null>;
   /**
    * Each employee's time off types for the leave year containing today, or their start when it
    * is later, by id, with their figures; ids outside the caller's time off scope are left out.
@@ -146,46 +152,50 @@ export function createTimeOffService({
     ctx.requireSetupAccess("employees.MANAGE_TERMS");
     await timeOffPolicyRepository(tx).lockPolicies();
   };
+  const applyTimeOffSetup: TimeOffService["applyTimeOffSetup"] = async (ctx, tx, input) => {
+    ctx.requireSetupAccess("MANAGE_WORKSPACE");
+    const setup = parseTermsSetup(input);
+    const annualLeaveKeys = input.terms.map(({ annualLeavePolicyKey }) =>
+      parseStandardLeavePolicyKey(annualLeavePolicyKey),
+    );
+    const repository = timeOffPolicyRepository(tx);
+    await repository.lockPolicies();
+    if (await repository.hasAnyTermsPolicies()) return null;
+    const types = await repository.findAllTypes();
+    const setUp = await employees.setUpTerms(ctx, tx, setup);
+    for (const [index, termsId] of setUp.termsIds.entries()) {
+      for (const { id: timeOffTypeId, typeKey } of types) {
+        const version =
+          typeKey === "annual_leave"
+            ? STANDARD_LEAVE_POLICIES[annualLeaveKeys[index]!]
+            : RECORD_ONLY_POLICY;
+        await givePolicy(tx, { termsId, timeOffTypeId }, version);
+      }
+    }
+    await setAnnualLeaveDefault(tx, types, annualLeaveKeys[defaultTermsIndex(setup)]!);
+    const ensured = await ensureAllowancesOf(engine, tx, {
+      employeeIds: setUp.memberIds.flat(),
+      cause: { kind: "TIME_OFF_TURNED_ON", ref: null },
+    });
+    const turnedOn = {
+      termsIds: setUp.termsIds,
+      createdPatternIds: setUp.createdPatternIds,
+      ...ensured,
+    };
+    tx.publish("timeOff.time_off_turned_on", {
+      ...turnedOn,
+      annualLeavePolicyKeys: annualLeaveKeys,
+      locationCount: input.locationTerms.length,
+    });
+    return turnedOn;
+  };
   return {
     ensureAllowances,
+    applyTimeOffSetup,
     async turnOnTimeOff(ctx, tx, input) {
-      ctx.requireSetupAccess("MANAGE_WORKSPACE");
-      const setup = parseTermsSetup(input);
-      const annualLeaveKeys = input.terms.map(({ annualLeavePolicyKey }) =>
-        parseStandardLeavePolicyKey(annualLeavePolicyKey),
-      );
-      const repository = timeOffPolicyRepository(tx);
-      await repository.lockPolicies();
-      if (await repository.hasAnyTermsPolicies()) {
-        throw new ApplicationError("CONFLICT", "Time off is already on.");
-      }
-      const types = await repository.findAllTypes();
-      const setUp = await employees.setUpTerms(ctx, tx, setup);
-      for (const [index, termsId] of setUp.termsIds.entries()) {
-        for (const { id: timeOffTypeId, typeKey } of types) {
-          const version =
-            typeKey === "annual_leave"
-              ? STANDARD_LEAVE_POLICIES[annualLeaveKeys[index]!]
-              : RECORD_ONLY_POLICY;
-          await givePolicy(tx, { termsId, timeOffTypeId }, version);
-        }
-      }
-      await setAnnualLeaveDefault(tx, types, annualLeaveKeys[defaultTermsIndex(setup)]!);
-      const ensured = await ensureAllowancesOf(engine, tx, {
-        employeeIds: setUp.memberIds.flat(),
-        cause: { kind: "TIME_OFF_TURNED_ON", ref: null },
-      });
-      const turnedOn = {
-        termsIds: setUp.termsIds,
-        createdPatternIds: setUp.createdPatternIds,
-        ...ensured,
-      };
-      tx.publish("timeOff.time_off_turned_on", {
-        ...turnedOn,
-        annualLeavePolicyKeys: annualLeaveKeys,
-        locationCount: input.locationTerms.length,
-      });
-      return turnedOn;
+      const result = await applyTimeOffSetup(ctx, tx, input);
+      if (!result) throw new ApplicationError("CONFLICT", "Time off is already on.");
+      return result;
     },
     readTimeOffTypes: (ctx, input) => readTimeOffTypes({ transact, employees, today }, ctx, input),
     readPersonTimeOff: (ctx, input) =>
