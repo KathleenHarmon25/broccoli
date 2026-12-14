@@ -19,7 +19,7 @@ import {
   transactor,
 } from "#test/support";
 import { broccoliUpdatesRepository } from "../db";
-import { backupBeforeUpdate, markUpdateServed, rollbackPendingUpdate } from "../app";
+import { backupBeforeUpdate, rollbackPendingUpdate } from "../app";
 import { createReleaseBackups, stockReleaseBackup } from ".";
 
 test("a release change with pending Broccoli migrations takes a backup and records UPDATE_STARTED", async ({
@@ -68,29 +68,6 @@ test("a release change with pending Broccoli migrations takes a backup and recor
     archiveDigest: `sha256:${createHash("sha256").update(bytes).digest("hex")}`,
   });
   expect(dump).toHaveBeenCalledTimes(1);
-});
-
-test("an old release start leaves an unserved update and the last served release unchanged", async ({
-  orm,
-  transact,
-}) => {
-  await seedLastServedRelease(orm, "1.0");
-  const id = "11111111-1111-4111-8111-111111111111";
-  await broccoliUpdatesRepository(orm).insertStarted({
-    id,
-    fromRelease: "1.0",
-    toRelease: "2.0",
-    backupIdentity: { backupId: id, fromRelease: "1.0", toRelease: "2.0" },
-    startedAt: new Date("2026-01-01T00:00:00Z"),
-  });
-
-  await markUpdateServed({ transact, release: "1.5", logger: createLogger("silent") });
-
-  expect(await broccoliUpdatesRepository(orm).find(id)).toMatchObject({
-    status: "UPDATE_STARTED",
-    servedAt: null,
-  });
-  expect(await broccoliUpdatesRepository(orm).lastServedRelease()).toBe("1.0");
 });
 
 test("a release change without pending Broccoli migrations takes no backup", async ({

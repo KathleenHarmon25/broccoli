@@ -101,11 +101,11 @@ export async function prepareSupervisedRelease(
     transact,
     backup,
     image,
+    afterRecovery: () => backupBeforeUpdate({ transact, backup, release: image.release, logger }),
     logger: options.logger,
     lost: owner.lost,
     activate: (selection, completed) => activateRequestedRelease(owner, selection, completed),
   });
-  await backupBeforeUpdate({ transact, backup, release: image.release, logger });
   return {
     capability,
     ...startup,

@@ -20,6 +20,9 @@ export interface UpdateRollbackReconciliation {
 
 type UpdateRecoveryReason = "BACKUP_UNVERIFIED" | "RESTORE_FAILED" | "RESTORE_UNCONFIRMED";
 
+/** The from release when no start has served the state yet, so the previous release is unknown. */
+const UNRECORDED_RELEASE = "UNRECORDED";
+
 /** Live stays down with the update row untouched; the next start tries again. */
 export class UpdateRecoveryRefused extends LiveBuildStartupError {
   constructor(readonly reason: UpdateRecoveryReason) {
@@ -99,7 +102,7 @@ export async function backupBeforeUpdate({
       pending: await coreJournalHasPending(tx),
     };
   });
-  if (!state?.pending || state.lastServed === null || state.lastServed === release) return;
+  if (!state?.pending || state.lastServed === release) return;
   await takeUpdateBackup({
     transact,
     backup,
@@ -163,10 +166,9 @@ async function takeUpdateBackup({
     toRelease: identity.toRelease,
   };
   try {
-    if (!(await backup.readUpdate(identity))) {
-      await backup.publishUpdate(identity);
-      logger.info(fields, "Update backup taken");
-    }
+    const existing = await backup.readUpdate(identity);
+    await backup.publishUpdate(identity);
+    if (!existing) logger.info(fields, "Update backup taken");
     if (started) return;
     await transact(async (tx) => {
       await broccoliUpdatesRepository(tx).insertStarted({
@@ -185,15 +187,16 @@ async function takeUpdateBackup({
 
 function pendingUpdateIdentity(
   started: BroccoliUpdate | null,
-  lastServed: string,
+  lastServed: string | null,
   release: string,
 ): UpdateBackupIdentity {
-  if (!started) return { backupId: randomUUID(), fromRelease: lastServed, toRelease: release };
+  const fromRelease = lastServed ?? UNRECORDED_RELEASE;
+  if (!started) return { backupId: randomUUID(), fromRelease, toRelease: release };
   if (started.toRelease !== release) throw new Error("An unserved Broccoli update is pending");
   const identity = updateBackupIdentity.parse(started.backupIdentity);
   if (
     identity.backupId !== started.id ||
-    identity.fromRelease !== lastServed ||
+    identity.fromRelease !== fromRelease ||
     identity.toRelease !== release
   ) {
     throw new Error("The pending Broccoli update does not match its backup");
