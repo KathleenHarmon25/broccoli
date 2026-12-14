@@ -5,12 +5,15 @@ import {
   createLogger,
   EMPLOYEE,
   expect,
+  finishSelfHostedSetup,
   importServices,
   instances,
   NO_SETUP_INVITES,
   owners,
+  readTermsPolicies,
   recordHistory,
   scotlandTimeOffSetup,
+  SETUP_HOLDER,
   SYSTEM,
   test,
   transactor,
@@ -88,6 +91,24 @@ test("creates the owner for the holder, completes setup and ends the session", a
   expect((await instances.readInstance(orm)).setupSession).toBeNull();
   expect(completed).toEqual([null]);
   expect(claimed).toEqual([{ userId: owner.user.id, email: owner.user.email }]);
+});
+
+test("finishes owner setup with the demo company's existing time off policies", async ({
+  orm,
+  seed,
+}) => {
+  await seed.setupStep("import");
+  await importServices(orm).startDemo(SETUP_HOLDER);
+  const termsId = await seed.defaultTermsId();
+  const policies = await readTermsPolicies(orm, termsId);
+
+  await finishSelfHostedSetup(orm, { moduleChoices: { timeOff: scotlandTimeOffSetup() } });
+
+  expect(await instances.readInstance(orm)).toMatchObject({
+    step: "done",
+    ownerUserId: "setup-owner",
+  });
+  expect(await readTermsPolicies(orm, termsId)).toEqual(policies);
 });
 
 test("attributes the terms set up during owner creation to the new owner", async ({

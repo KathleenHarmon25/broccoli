@@ -174,7 +174,9 @@ async function addApprovedPeople(
   const review = await readImportReview(ctx, tx);
   const { readyEmployees, managers } = review;
   if (readyEmployees.length === 0) {
-    return addOwnerAsEmployee(invites, ctx, tx, finish, applyChoices);
+    // The demo company already has the settings its modules applied during the demo fill.
+    const hasDemo = await employeeSetup.hasDemoEmployees(ctx, tx);
+    return addOwnerAsEmployee(invites, ctx, tx, finish, hasDemo ? [] : applyChoices);
   }
   // Locations already have their terms when the new people join them.
   for (const apply of applyChoices) await apply(ctx, tx);
@@ -209,7 +211,7 @@ async function addApprovedPeople(
 }
 
 /**
- * Adds the setup owner as the company's only employee when the approved import has no ready
+ * Adds the setup owner as an employee when the approved import has no ready
  * people, on the default terms, named from what they gave, their user's name or their email,
  * and linked to the owner's user; applying the modules' choices after them puts them in the
  * choices' terms, such as their allowance.
