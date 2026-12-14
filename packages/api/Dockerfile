@@ -3,9 +3,9 @@
 # Pass --build-arg BROCCOLI_VERSION=<server version>[+<commit>] to report that release;
 # without it the image reports the server package's own version.
 
-ARG BROCCOLI_RUNTIME_BASE=node:24.21.0-bookworm-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20
+ARG BROCCOLI_RUNTIME_BASE=node:24.24.0-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
 
-FROM node:24.21.0-bookworm AS build
+FROM node:24.24.0-bookworm AS build
 ARG TARGETARCH
 WORKDIR /repo
 # Application changes leave the checksum-pinned tool download cache intact.

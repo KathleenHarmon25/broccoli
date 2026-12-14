@@ -32,11 +32,10 @@ const clashes = readdirSync(template, { recursive: true })
 if (clashes.length > 0) {
   fail(`${folder} already holds ${clashes.join(", ")}, which the template would overwrite.`);
 }
-// A file that appears after the check above still stops the copy instead of being overwritten.
+// A file that appears after the check above is kept, not overwritten. No errorOnExist: Node 24.24 then refuses any existing folder.
 cpSync(template, folder, {
   recursive: true,
   force: false,
-  errorOnExist: true,
   filter: (source) => source !== join(template, IGNORE_FILE),
 });
 copyFileSync(join(template, IGNORE_FILE), join(folder, ".gitignore"), constants.COPYFILE_EXCL);

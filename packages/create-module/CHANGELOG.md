@@ -1,5 +1,11 @@
 # @getbroccoli/create-module
 
+## 0.1.10
+
+### Changed
+
+- `npm create @getbroccoli/module <folder>` works on Node 24.24 when the destination folder already exists. A file that appears during the copy is kept rather than stopping the copy.
+
 ## 0.1.9
 
 ### Added
