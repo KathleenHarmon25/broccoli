@@ -82,10 +82,10 @@ function useMenuWhenLiveChanges(
     if (!liveReleaseChanged(startedWith, live)) return;
     rememberStartedWith(live);
     void refetchMenu().catch((error: unknown) => {
-      // Only its name: an error's text may carry record values.
+      // Only its name or type: an error's text may carry record values.
       console.error(
         "ModuleMenu failed to refresh after a live release changed",
-        (error as Error).name,
+        error instanceof Error ? error.name : typeof error,
       );
     });
   }, [overview, refetchMenu]);
