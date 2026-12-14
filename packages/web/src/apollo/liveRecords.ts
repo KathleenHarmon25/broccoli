@@ -7,6 +7,8 @@ import {
 } from "@apollo/client";
 import type { FragmentDefinitionNode } from "graphql";
 
+import { createFreshReads } from "./freshRead";
+
 /** Marks what a feature caches beyond the graph stale when a record changes. */
 export type ChangedRecordHandler = (cache: ApolloCache, record: ChangedRecord) => void;
 
@@ -64,7 +66,10 @@ export async function markRecordsStale(
   const cache = client.cache as InMemoryCache;
   const placed = new Set(records.filter((record) => isPlaced(cache, record)));
   const listed = records.filter((record) => !placed.has(record) || changesLists(record));
-  await client.refetchQueries({
+  const refreshEveryOpenQuery = listed.length > 0 && everyOpenQuery;
+  const freshRead = createFreshReads(client);
+  const freshReads = new Set<Promise<unknown>>();
+  const refetching = client.refetchQueries({
     updateCache: (cache) => {
       for (const record of records) {
         markStale(cache, record);
@@ -75,17 +80,19 @@ export async function markRecordsStale(
         forgetListsOf(cache, typename);
       }
     },
-    ...(listed.length > 0 && everyOpenQuery ? { include: "active" } : {}),
-    // A new read: one already in flight may have read the records before they changed.
-    onQueryUpdated: (query) =>
-      !readElsewhere(query.queryName ?? "") &&
-      client.query({
-        query: query.query,
-        variables: query.variables,
-        fetchPolicy: "network-only",
-        context: { queryDeduplication: false },
-      }),
+    // Active queries whose fields an earlier failed read already evicted no longer change in the
+    // cache, so include them and refresh only those whose cached answer is incomplete.
+    include: "active",
+    onQueryUpdated: (query, diff) => {
+      if (readElsewhere(query.queryName ?? "")) return false;
+      if (!refreshEveryOpenQuery && diff.complete) return false;
+      freshReads.add(freshRead(query.query, query.variables));
+      // Keeps the stale update from reaching the watcher, which would otherwise start a second
+      // request while the fresh read runs; the fresh answer's cache write updates it instead.
+      return false;
+    },
   });
+  await Promise.all([refetching, ...freshReads]);
 }
 
 /** Whether the record is one of the app's own record objects, whose cache id this page knows. */

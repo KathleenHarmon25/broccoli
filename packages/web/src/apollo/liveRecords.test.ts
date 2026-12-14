@@ -237,6 +237,28 @@ it("reads a hidden agent activity list again when the agent calls a tool", async
   expect(client.readQuery({ query: AGENT_ACTIVITY })).toBeNull();
 });
 
+it("leaves an open query for its caller to read when asked", async () => {
+  const { api, client } = clientAnswering();
+  const page = client.watchQuery({ query: PAGE_RECORD }).subscribe(() => undefined);
+  const panel = client.watchQuery({ query: PANEL }).subscribe(() => undefined);
+  await vi.waitFor(() => expect(client.readQuery({ query: PANEL })).not.toBeNull());
+  await vi.waitFor(() => expect(client.readQuery({ query: PAGE_RECORD })).not.toBeNull());
+  api.sent.length = 0;
+  api.jobTitle = "Lead engineer";
+
+  await markRecordsStale(client, [{ type: "employee", id: "amira", operation: "UPDATED" }], {
+    readElsewhere: (queryName) => queryName === "PageRecord",
+  });
+
+  expect(api.sent).toEqual(["Panel"]);
+  expect(client.readQuery({ query: PAGE_RECORD })).toBeNull();
+  const { data } = await client.query({ query: PAGE_RECORD });
+  expect(data).toMatchObject({ recordsByIds: [{ valuesJson: { jobTitle: "Lead engineer" } }] });
+  expect(api.sent).toEqual(["Panel", "PageRecord"]);
+  page.unsubscribe();
+  panel.unsubscribe();
+});
+
 /** A client whose API answers with Amira's current job title, and which counts what it sends. */
 function clientAnswering() {
   const api = { jobTitle: "Engineer", sent: [] as string[] };
