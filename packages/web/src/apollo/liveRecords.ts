@@ -4,6 +4,7 @@ import {
   gql,
   type InMemoryCache,
   makeVar,
+  type ObservableQuery,
 } from "@apollo/client";
 import type { FragmentDefinitionNode } from "graphql";
 
@@ -31,6 +32,12 @@ const ANY_RECORD = gql`
 
 /** Fields that name a cached object rather than tell about it. */
 const KEY_FIELDS = new Set(["__typename", "id", "recordType"]);
+
+/** Open queries whose last fresh read failed, and the changes it failed to read. */
+const failedReads = new WeakMap<ObservableQuery, readonly ChangedRecord[]>();
+
+/** The latest fresh read of each open query, so only its outcome records failure. */
+const latestReads = new WeakMap<ObservableQuery, Promise<unknown>>();
 
 const changedRecordHandlers: ChangedRecordHandler[] = [];
 
@@ -69,6 +76,25 @@ export async function markRecordsStale(
   const refreshEveryOpenQuery = listed.length > 0 && everyOpenQuery;
   const freshRead = createFreshReads(client);
   const freshReads = new Set<Promise<unknown>>();
+  const requestedQueries = new Set<ObservableQuery>();
+  const requestRead = (query: ObservableQuery) => {
+    if (requestedQueries.has(query)) return;
+    requestedQueries.add(query);
+    const read = freshRead(query.query, query.variables);
+    freshReads.add(read);
+    latestReads.set(query, read);
+    read.then(
+      () => {
+        if (latestReads.get(query) === read) {
+          failedReads.delete(query);
+          latestReads.delete(query);
+        }
+      },
+      () => {
+        if (latestReads.get(query) === read) failedReads.set(query, records);
+      },
+    );
+  };
   const refetching = client.refetchQueries({
     updateCache: (cache) => {
       for (const record of records) {
@@ -80,22 +106,44 @@ export async function markRecordsStale(
         forgetListsOf(cache, typename);
       }
     },
-    // Active queries whose fields an earlier failed read already evicted no longer change in the
-    // cache, so include them to retry only those still holding a complete answer on screen.
-    include: "active",
-    onQueryUpdated: (query, diff, lastDiff) => {
-      // A watcher hit by this cache update has no lastDiff; an included query carries its current
-      // result, so a complete diff or a first load still in flight is left alone.
-      const retryingEvictedFields = !diff.complete && (lastDiff === undefined || lastDiff.complete);
-      if (!refreshEveryOpenQuery && !retryingEvictedFields) return false;
-      if (readElsewhere(query.queryName ?? "")) return false;
-      freshReads.add(freshRead(query.query, query.variables));
+    ...(refreshEveryOpenQuery ? { include: "active" } : {}),
+    onQueryUpdated: (query) => {
+      if (readElsewhere(query.queryName ?? "")) {
+        failedReads.delete(query);
+        return false;
+      }
+      requestRead(query);
       // Keeps the stale update from reaching the watcher, which would otherwise start a second
       // request while the fresh read runs; the fresh answer's cache write updates it instead.
       return false;
     },
   });
+  // Fields an earlier failed read evicted no longer change in the cache, so retry those queries
+  // here when this change touches what they failed to read.
+  for (const query of client.getObservableQueries("active")) {
+    const failed = failedReads.get(query);
+    if (!failed || !recordsOverlap(failed, records)) continue;
+    if (readElsewhere(query.queryName ?? "")) {
+      failedReads.delete(query);
+      continue;
+    }
+    requestRead(query);
+  }
   await Promise.all([refetching, ...freshReads]);
+}
+
+/** Whether a change can touch what a failed read was refreshing. */
+function recordsOverlap(
+  failed: readonly ChangedRecord[],
+  current: readonly ChangedRecord[],
+): boolean {
+  return failed.some((before) =>
+    current.some(
+      (after) =>
+        before.type === after.type &&
+        (before.id === undefined || after.id === undefined || before.id === after.id),
+    ),
+  );
 }
 
 /** Whether the record is one of the app's own record objects, whose cache id this page knows. */

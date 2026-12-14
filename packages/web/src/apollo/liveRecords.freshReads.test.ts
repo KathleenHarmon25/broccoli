@@ -220,6 +220,25 @@ it("shares one failed refresh and reads fresh when the same record type changes 
   second.unsubscribe();
 });
 
+it("does not retry a failed refresh for another record type", async () => {
+  const { api, client } = clientAnswering();
+  const panel = client.watchQuery({ query: PANEL }).subscribe(() => undefined);
+  await vi.waitFor(() => expect(client.readQuery({ query: PANEL })).not.toBeNull());
+  api.refused = true;
+  await expect(
+    markRecordsStale(client, [{ type: "employee", id: "amira", operation: "UPDATED" }]),
+  ).rejects.toThrow("Refused");
+  api.refused = false;
+  api.sent.length = 0;
+
+  await markRecordsStale(client, [{ type: "agent_activity", operation: "CREATED" }], {
+    everyOpenQuery: false,
+  });
+
+  expect(api.sent).toEqual([]);
+  panel.unsubscribe();
+});
+
 /** A client whose API answers with Amira's current job title, and which counts what it sends. */
 function clientAnswering() {
   const api = {
